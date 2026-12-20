@@ -1,4 +1,5 @@
 /target
+/CONTEXT.org
 Hearthstone-Deck-Tracker/
 rust-skills/
 logs/*.log
