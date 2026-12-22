@@ -437,13 +437,15 @@ impl MinionTiersPanel {
         self.header.append(&row);
 
         // Keywords.
-        let row = GtkBox::new(Orientation::Horizontal, 3);
-        for k in Keyword::ALL {
-            let b = self.button(k.short(), k.name(), View::Keyword(k), current);
-            b.add_css_class("bgt-mt-kw");
-            row.append(&b);
+        for keywords in Keyword::ALL.chunks(7) {
+            let row = GtkBox::new(Orientation::Horizontal, 3);
+            for &k in keywords {
+                let b = self.button(k.short(), k.name(), View::Keyword(k), current);
+                b.add_css_class("bgt-mt-kw");
+                row.append(&b);
+            }
+            self.header.append(&row);
         }
-        self.header.append(&row);
         true
     }
 
