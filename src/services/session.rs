@@ -65,7 +65,7 @@ const GOLD_OVERDRAWN: Tag = tag("4287", &["BACON_PLAYER_OVERDRAWN_GOLD_NEXT_TURN
 const FREE_REFRESH: Tag = tag("4536", &["BACON_FREE_REFRESH_COUNT"]);
 const GOLD_USED_TURN: Tag = tag("25", &["RESOURCES_USED"]);
 const GOLD_SPENT_GAME: Tag = tag("418", &["NUM_RESOURCES_SPENT_THIS_GAME"]);
-const FODDERS: Tag = tag("4664", &["BACON_FODDERS_IN_REFRESH", "BACON_FODDER_TOOLTIP"]);
+const SCRIPT_DATA_3: Tag = tag("2889", &["TAG_SCRIPT_DATA_NUM_3"]);
 
 /// "This game" tallies, shown when non-zero.
 const TALLIES: &[(&str, Tag)] = &[
@@ -172,9 +172,20 @@ pub fn counters_for(state: &GameState) -> Vec<Counter> {
         out.push(Counter { label: "Gold spent this turn", value: (spent - base).to_string(), kind: CounterKind::Buff });
         out.push(Counter { label: "Gold spent this game", value: spent.to_string(), kind: CounterKind::Tally });
     }
-    let fod = read(&ents, &FODDERS);
-    if fod != 0 {
-        out.push(Counter { label: "Fodders next refresh", value: fod.to_string(), kind: CounterKind::Buff });
+    if let Some(enchant) = state.entities().iter()
+        .filter(|e| e.card_id() == Some("BG35_150pe")
+            && e.get_tag(GameTag::Attached) == Some(me.entity_id)
+            && e.zone() == Some(1))
+        .max_by_key(|e| e.id())
+    {
+        let fodders = [
+            enchant.get_tag(GameTag::ScriptDataNum1).unwrap_or(0),
+            enchant.get_tag(GameTag::ScriptDataNum2).unwrap_or(0),
+            read(&[enchant], &SCRIPT_DATA_3),
+        ];
+        if fodders.iter().any(|n| *n > 0) {
+            out.push(Counter { label: "Fodders next refresh", value: format!("{}-{}-{}", fodders[0], fodders[1], fodders[2]), kind: CounterKind::Buff });
+        }
     }
     for (label, t) in TALLIES {
         let v = read(&ents, t);
@@ -510,7 +521,6 @@ mod tests {
                 ("BACON_PLAYER_EXTRA_GOLD_NEXT_TURN", 3),
                 ("BACON_PLAYER_OVERDRAWN_GOLD_NEXT_TURN", 1),
                 ("BACON_FREE_REFRESH_COUNT", 0),
-                ("BACON_FODDER_TOOLTIP", 2),
                 ("BATTLECRIES_TRIGGERED_THIS_GAME", 9),
             ],
             &[],
@@ -521,7 +531,6 @@ mod tests {
                 "Blood Gem +3/+4",
                 "Tavern spells +1/+1",
                 "Gold next turn +2",
-                "Fodders next refresh 2",
                 "Battlecries 9",
             ]
         );
@@ -540,6 +549,20 @@ mod tests {
         assert!(!shown(&st).iter().any(|c| c.starts_with("Free refreshes")));
         st.entities_mut().get_or_create(32).set_tag(GameTag::from_name("BACON_FREE_REFRESH_COUNT"), 4);
         assert!(shown(&st).contains(&"Free refreshes 4".to_string()));
+    }
+
+    #[test]
+    fn fodder_counter_uses_only_the_active_local_enchantment() {
+        let mut st = state_with(&[], &[]);
+        for (id, attached, zone, count) in [(30, 2, 4, 8), (31, 3, 1, 7), (32, 2, 1, 3)] {
+            let e = st.entities_mut().get_or_create(id);
+            e.set_card_id("BG35_150pe");
+            e.set_tag(GameTag::Attached, attached);
+            e.set_tag(GameTag::Zone, zone);
+            e.set_tag(GameTag::ScriptDataNum1, count);
+        }
+        st.entities_mut().get_or_create(32).set_tag(GameTag::from_name("2889"), 1);
+        assert!(shown(&st).contains(&"Fodders next refresh 3-0-1".to_string()));
     }
 
     #[test]
@@ -568,7 +591,6 @@ mod tests {
                 ("BACON_VOLUMIZER_ATTACK_BUFF", 1),
                 ("BACON_PLAYER_EXTRA_GOLD_NEXT_TURN", 1),
                 ("BACON_FREE_REFRESH_COUNT", 1),
-                ("BACON_FODDERS_IN_REFRESH", 1),
                 ("NUM_RESOURCES_SPENT_THIS_GAME", 1),
                 ("BACON_ELEMENTAL_PLAY_COUNTER", 1),
                 ("BACON_BEASTS_SUMMONED_THIS_GAME", 1),
@@ -585,6 +607,11 @@ mod tests {
         enchant.set_tag(GameTag::Attached, 2);
         enchant.set_tag(GameTag::Zone, 1);
         enchant.set_tag(GameTag::ScriptDataNum1, 2);
+        let fodder = st.entities_mut().get_or_create(43);
+        fodder.set_card_id("BG35_150pe");
+        fodder.set_tag(GameTag::Attached, 2);
+        fodder.set_tag(GameTag::Zone, 1);
+        fodder.set_tag(GameTag::ScriptDataNum1, 1);
         let mut got: Vec<&str> = counters_for(&st).iter().map(|c| c.label).collect();
         let mut all: Vec<&str> = ALL_COUNTERS.iter().map(|(n, _)| *n).collect();
         got.sort();
